@@ -245,17 +245,6 @@ Blank (0xFF) runs of at least 64 bytes, 38,912 bytes in total (15 % of the image
 | 0x023C8-0x02FFF | 3,128 | boot sector as well |
 | others | under 900 each | small gaps, partly in the boot sector |
 
-About 25 KB at 0x09D4A-0x0FFFF plus the gap around 0x36118 are usable for new code without touching the boot sector.
-New code in segment 0 is called with `CALLS 0x00:addr`. Hook points are made by overwriting existing instructions
-with a jump to the new code. Flash bits can only go from 1 to 0 without an erase, so writing into blank bytes needs no
-erase, but changing a used sector needs a read-erase-rewrite of that sector (loader `1C F2` erases every application
-sector, then write, then `1C F4`). After any patch `1C F0` changes; `1C F1` (the boot sector) must stay 0xAB66.
-
-## Is a rewrite possible?
-
-Assessment (a guess until tested): a full rewrite is possible but not needed. The hardware layer is understood (bus A
-chips with datasheets, the MEGATEXT command interface from the Siemens manual set, the I-Bus UART, the flash loader),
-so a replacement firmware is conceivable. The risks are the parts of the MEGATEXT set-up that are not yet decoded
-field by field and the unidentified bus C companion. Patching with hooks into the 25 KB free block is far cheaper and
-reversible, and the RAM loader in the boot sector means a bad application flash cannot brick the module (the boot
-sector is never erased by `F2`; avoid `F3`).
+Flash bits only go from 1 to 0 without an erase, so programming blank bytes needs no erase, while changing used bytes
+means erasing their sector (the loader's `1C F2` erases every application sector; the image is then written and
+`1C F4` marks it valid). `1C F0` sums the application (0x3F57 for this image), `1C F1` the boot sector (0xAB66).

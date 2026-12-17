@@ -45,7 +45,6 @@ export default defineConfig({
         { text: 'Display generator', link: '/sw12/display' },
         { text: 'I/O chip and camera', link: '/sw12/io-chip' },
         { text: 'Flash programming', link: '/sw12/flash-programming' },
-        { text: 'Patching', link: '/sw12/patching' },
       ] },
       { text: 'About', items: [
         { text: 'Sources and credits', link: '/credits' },

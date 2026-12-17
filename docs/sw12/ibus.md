@@ -73,8 +73,6 @@ The state then goes to another task in message 0xAC (`camera_on` sends the same 
 | task `sound` at **0x09BEBC** | the normal request: source = RAM 0xC14037; skipped while the camera is on (0xC13951) or a navigation announcement runs (0xC1402C = 1) |
 | CMD 0x02 handler (0x06E454) | after a device status reply (re-sends the last request) |
 
-A "keep the current audio source" patch hooks the `sound` task's call at 0x09BEBC, or the value in 0xC14037. A draft is on [Patching](/sw12/patching#draft-patch-p4-keep-the-current-audio-source).
-
 ## Sending
 
 `0x099DE2` (R8:R9 = frame: source, length, destination, command, data...; R10 = flags) checks the length (at most 0x25), posts the frame to `IBUS_tx` (message 0x0B, mailbox 0x302:0x15C1) and waits for completion (0xC08214). 204 call sites. Frames built from constants (other sites take the header from RAM, for example diagnostic replies to the requester):
@@ -114,7 +112,7 @@ Request `3F LEN ED job data XOR`, as on SW 11. The dispatcher at 0x0860A6 (task 
 | 0x9F | 0x088E52 | diagnostic replies only |
 | (no number yet) | around 0x0888C0 | writes `S0BG` with 0x6C, 0x35, 0x19 or 0x10 from request byte 7: a diagnosis baud-rate change |
 
-The full write behaviour of every job is on [Patching](/sw12/patching#no-ram-write-over-the-i-bus).
+The full write behaviour of every job is on [Flash programming](/sw12/flash-programming#no-ram-write-over-the-i-bus).
 
 ::: danger Jobs not to send
 **0x07, 0x11, 0x1B, 0x1C and 0x9C have not been run on this module.** 0x07 writes the EEPROM (or the flash, after 0x11), 0x11 starts flash programming, 0x1C can erase, and 0x9C **writes EEPROM id 0x62 persistently**.

@@ -81,7 +81,6 @@ Control: C165 --software I2C (bus A)--> TDA8376, TEA6420, tuner PLL, PCF8574A x4
 | Diagnostic jobs | All 14 jobs decoded. No authentication anywhere |
 | OSD | MEGATEXT register map, commands, display words and colour tables mapped from the Siemens manual set |
 | Texts | All five-language labels exported (DE, EN, FR, IT, ES) |
-| Patches | Designed (camera I-Bus toggle, audio-source lock), not applied. No flash write has been done |
 
 Open points, and the measurement or document that would close each one, are on [Open items](/sw11/open-items).
 
@@ -96,7 +95,7 @@ Open points, and the measurement or document that would close each one, are on [
 | [Diagnostic jobs](/sw11/diagnosis) | Jobs for SRC 0x3F, the EEPROM map and the coding bytes |
 | [Video, audio and I/O](/sw11/video-audio) | TDA8376, TEA6420, tuner, expanders, the software buses |
 | [OSD and MEGATEXT](/sw11/osd) | Display lists, the SDA 5273 command interface, colours, translations |
-| [Camera and audio source](/sw11/camera-audio) | Reverse-camera trigger, audio-source decision, patch phases P1-P4 |
+| [Camera and audio source](/sw11/camera-audio) | Reverse-camera trigger, audio-source decision |
 | [Open items](/sw11/open-items) | What is still open and how to close it |
 
 The later module with the SDA 6000 is documented under [6 945 298, SW 12](/sw12/).

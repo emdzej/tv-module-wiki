@@ -36,5 +36,5 @@ features:
 ---
 
 ::: warning Research in progress
-Everything here comes from the flash images and the bench. Statements are marked as read from the code or as a **guess**. Nothing on these pages has been written to a module unless it says so; treat the patch designs as designs.
+Everything here comes from the flash images and the bench. Statements are marked as read from the code or as a **guess**.
 :::

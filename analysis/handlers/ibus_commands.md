@@ -91,7 +91,7 @@ Device addresses seen in the code (W `address.md`): 0x3B GT, 0x50 MFL, 0x60 PDC,
 Consequences:
 
 - Any sender is accepted when the frame goes to 0xED or to a broadcast address. The 0x4A/0x4B/0x4E listening above works through the DST 0xF0 / 0x68 special cases, and the GT's `3B 05 68 4E` is only seen when `0xBD47.0` is set.
-- PDC (patch P3): the on/off frame `60 .. BF 07 x` already passes. The distance frame `60 .. 3F A0 ..` is the answer to a `3F 03 60 1B` request, so its DST is 0x3F and it is dropped. P3 needs DST 0x3F with SRC 0x60 added to the filter, and someone on the bus has to send the `1B` request.
+- PDC: the on/off frame `60 .. BF 07 x` passes. The distance frame `60 .. 3F A0 ..` is the answer to a `3F 03 60 1B` request, so its DST is 0x3F and it is dropped.
 
 ### 0x023C5E `screen_set_mode(R8 = source code, R9)` (read in full)
 

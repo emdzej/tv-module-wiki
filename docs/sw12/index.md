@@ -48,8 +48,7 @@ Details: [Hardware](/sw12/hardware).
 | EEPROM | 1 KB, mirror, six blocks with XOR check bytes, cached write path | [EEPROM](/sw12/eeprom) |
 | Display | SDA 6000 display generator and graphic accelerator; firmware's use only partly mapped | [Display generator](/sw12/display) |
 | I/O chip and camera | KONGO2 access, board variant detection, camera on/off path, job 0x9C; stock trigger input not found | [I/O chip and camera](/sw12/io-chip) |
-| Flash programming | job 0x11 session, job 07 writes, erase; write target traced statically | [Flash programming](/sw12/flash-programming) |
-| Patching | routes, free space, hook points, draft P4 patch | [Patching](/sw12/patching) |
+| Flash programming | job 0x11 session, job 07 writes, erase, no RAM-write job, blank flash, image marker; write target traced statically | [Flash programming](/sw12/flash-programming) |
 
 ## Status
 
@@ -59,9 +58,9 @@ Everything on these pages comes from read-only diagnosis (job 06) and static dis
 
 ## Key conclusions
 
-- **Stock flash writes go to a staging slot.** In the job 0x11 programming session, job 07 writes to `CPU address + 0x0F0000`, which lands in a second-megabyte slot (absent or blank on this board). The boot sectors are out of reach, so a stock write cannot brick the module, but it cannot patch it either. See [Flash programming](/sw12/flash-programming).
-- **No diagnostic job writes arbitrary RAM.** Every job was read to the end; all writes go to fixed registers, fixed RAM bytes or EEPROM ids. There is no way to load code over the I-Bus. See [Patching](/sw12/patching#no-ram-write-over-the-i-bus).
-- **Patching needs the bootstrap loader.** The SDA 6000's on-chip BSL (P4.0 low at reset, then ASC0) can read, erase and write every sector and cannot be bricked. An external programmer is the alternative.
+- **Stock flash writes go to a staging slot.** In the job 0x11 programming session, job 07 writes to `CPU address + 0x0F0000`, which lands in a second-megabyte slot (absent or blank on this board). The boot sectors are out of reach, so a stock write cannot brick the module. See [Flash programming](/sw12/flash-programming).
+- **No diagnostic job writes arbitrary RAM.** Every job was read to the end; all writes go to fixed registers, fixed RAM bytes or EEPROM ids. There is no way to load code over the I-Bus. See [Flash programming](/sw12/flash-programming#no-ram-write-over-the-i-bus).
+- **The bootstrap loader reaches every sector.** The SDA 6000's on-chip BSL (P4.0 low at reset, then ASC0) can read, erase and write every sector and cannot be bricked ([Hardware](/sw12/hardware#the-bootstrap-loader)). An external programmer is the alternative.
 - **The camera trigger is not in the main firmware.** `camera_on` is reached only from diagnostic job 0x9C and its EEPROM restore. The stock trigger wire most likely ends at the KONGO2 I/O chip (hypothesis).
 - **Job 0x9C is a persistent switch.** It writes EEPROM id 0x62, and the module restores the camera / AV state at every start.
 - **Camera video standard:** EEPROM id 0x01 bit 3, the same bit as on SW 11 (set = PAL 50 Hz, clear = NTSC 60 Hz).

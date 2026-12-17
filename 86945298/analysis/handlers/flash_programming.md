@@ -49,7 +49,7 @@ Special case: count 2 with bytes 6, 7 and 9 zero sets the base 0xC080D5 = byte 1
 
 So job 07 **cannot reach the boot sectors** (CPU 0x000000-0x007FFF) or anything below CPU 0x0F0000. The erase (`0x09D56E`, 15 x 64 KB from segment 0x11) only covers the staging slot. On this board the slot reads FF over diagnosis and the same EBI addresses read FF through the XBUS view (0x500000, 0x510000), so it is either absent or erased; the 19-sector boot driver fits a 1 MB part. The design is: write the new image to the slot, then the installer `0x09D6C2` erases the primary and copies the slot over it.
 
-Consequence for patching: through the stock path the only reachable real flash is CPU 0x0F0000-0x0FFFFF, without erase (program only clears bits): the blank 2.5 KB at 0x0FF5D6-0x0FFFFF could take code, but no hook elsewhere can be changed. Not a patch route on its own.
+Consequence: through the stock path the only reachable real flash is CPU 0x0F0000-0x0FFFFF, without erase (program only clears bits).
 
 Still open: the boot copy loop (0x0010B2) copies 60 x 16 KB from CPU 0x110000 to SDRAM and sets REDIR 0x4004, yet SDRAM 0x800000 holds the primary image (CPU 0x020000+), which is what REDIR 0x4004 needs (REDIR compares physical addresses: physical 0x010000 = CPU 0x020000 -> SDRAM 0x800000). Where that copy really reads from is not explained.
 

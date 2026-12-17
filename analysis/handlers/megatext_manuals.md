@@ -186,4 +186,4 @@ The stock diagnostic jobs already reach the chip (`diag_jobs.md` sections 12 and
 | Run a command | write the parameters (`1C 06 08 ...`, `1C 06 10 ...`), then `1C 06 24 01` and `1C 06 25 <number>`; poll `1B 03 01 24` until bit 0 is 0 | sequence from the manual; compare with the firmware's own sequence before use |
 | Change a colour | write the six bytes of a CLUT column, e.g. column 21: `1C 06 30 <address of block 0, row 3, column 21, byte 0> ...` | non-persistent, the next profile load overwrites it |
 
-The main loop keeps drawing, so a test should be done on a quiet screen (module on, no menu activity). See `GOALS.md` goal 12 for running own code from RAM.
+The main loop keeps drawing, so a test should be done on a quiet screen (module on, no menu activity).

@@ -1,8 +1,8 @@
 > **Owner confirmation:** the reverse camera is triggered by shorting a pin on the module connector to ground; no I-Bus message is involved. This matches the active-low PCF8574A 0x70 bit 7 below. Goal P2 is to add an I-Bus toggle (ORed with the pin), so users can skip wiring the trigger.
 
-# Backup-camera input and audio-source lock (goals 11 and 2)
+# Backup-camera input and audio-source switch (goals 11 and 2)
 
-Source: `full.asm`, `dump-1.bin` (read only), the other files in `analysis/handlers/`. Addresses are logical flash addresses (equal to the dump file offsets for everything cited here). RAM is written as the operand in the listing (`0x844C` = physical 0xC44C, `0xFDxx.n` = bit n of that word). **Fact** = read from the listing or the dump. **(guess)** = interpretation. Nothing in the dump or in any existing file was changed; the patches below are a design. The encodings of every hook and cave were round-tripped through the local disassembler (decoded back to the intended instruction), and every "original bytes" value was compared with the dump.
+Source: `full.asm`, `dump-1.bin` (read only), the other files in `analysis/handlers/`. Addresses are logical flash addresses (equal to the dump file offsets for everything cited here). RAM is written as the operand in the listing (`0x844C` = physical 0xC44C, `0xFDxx.n` = bit n of that word). **Fact** = read from the listing or the dump. **(guess)** = interpretation. Nothing in the dump or in any existing file was changed.
 
 Terms used: `S` = RAM 0x844C (audio/source state 0, 1, 2), `A` = `0xFD00.3`, `V` = `0xFD04.8`, `M` = (`0xFD00.11` or `0xFD02.7`), `B1`/`B0` = `0xBD47` bits 1 and 0 (installation variant, EEPROM id 3, see `ibus_commands.md`).
 
@@ -10,13 +10,12 @@ Terms used: `S` = RAM 0x844C (audio/source state 0, 1, 2), `A` = `0xFD00.3`, `V`
 
 # Part A: backup camera / reverse switch
 
-## A.0 Result in five lines
+## A.0 Result in four lines
 
 1. **Fact:** the C165 has no reverse-gear or camera pin. The only inputs that can trigger an "external video" mode are **bit 7 (0x80) of the PCF8574A at I2C address 0x70**, read back into RAM `0x847E`, active low.
 2. **Fact:** that bit is evaluated by `0x035406` and sets the flag **`0xFD04.3`** (the one and only `BSET` of it is at 0x035436). `0xFD04.3` makes the TDA8376 select an external (S-VHS style) input, forces the decoder to a fixed standard, mutes output 1 of the TEA6420 (unless the user AV flag `0xFD04.8` is set, which takes precedence in `0x01EB9E`) and tells the monitor with a `4F 11 xx` frame. Gate: coding byte `0x845E != 0` (EEPROM id 0x052, default 3), module powered (`0x8447 != 0`), `0xFD06.5` clear.
 3. **Fact:** no I-Bus message and no diagnostic job sets `0xFD04.3`. The I-Bus only carries gear/handbrake (CMD 0x13) and speed (CMD 0x18) for the TV driving lock, never a camera request.
-4. **Design:** two hooks and two small caves (0x035410 and 0x023C20, caves in the blank area at 0x009E00 and 0x009E80) let an I-Bus CMD 0x4E with data0 low bits = 7 / 6 switch a virtual reverse flag on / off, ORed with the real pin. A pure test patch is a single NOP at 0x035414.
-5. **Without any patch** the diagnostic job 0x1C sub 0x04 (value 3) plus sub 0x03 shows the S-VHS "AV" input, which is the same picture path as the camera mode with the default coding 3 (TDA register 0 = 0xF3 in both cases). It does not set `0xFD04.3`. It is persistent when the module saves its settings afterwards (A.5).
+4. **Over diagnosis,** job 0x1C sub 0x04 (value 3) plus sub 0x03 shows the S-VHS "AV" input, which is the same picture path as the camera mode with the default coding 3 (TDA register 0 = 0xF3 in both cases). It does not set `0xFD04.3`. It is persistent when the module saves its settings afterwards (A.5).
 
 ## A.1 Every place that reads a pin, an expander bit or a flag related to reverse / camera / external video
 
@@ -113,9 +112,9 @@ The 0x12F2D video-state table (`helpers.md` section 3) and the 0x12D1C OSD regis
 | 0xBB / CMD 0x4D | 0x02D8A2 (second-level table 0x13770, record `BB 4D`) | data0 bit 1 -> screen 0x29 handling, bit 2 -> `0xFD00.3` and the bytes 0x8523/0x8522 (audio state 2). Runs only when `0xFD08.10` is set |
 | diag 0x3F ... job 0x1C | 0x0255D2 | sub 0x03: `0xBD48 = req[7]`, `0x023C5E(req[5], req[6])`. Sub 0x04: req[5] = 1..4 sets `S`, `V`, `0xFD02.7`, `0xFD00.11`. Sub 0x00: raw I2C write to any bus A device (including 0x70 and 0x98). Sub 0x40: loads the four expander shadows. Sub 0x60: raw TEA6420 bytes. Sub 0x05 / job 0x1B sub 0x05: reads P2.9/.11/.13. None of them sets `0xFD04.3` |
 
-`0xFD04.3` is written in exactly one place (BSET at 0x035436, BCLR at 0x035424). So the only way to the camera mode is the PCF8574A pin, or a patch.
+`0xFD04.3` is written in exactly one place (BSET at 0x035436, BCLR at 0x035424). So the only way to the camera mode is the PCF8574A pin.
 
-## A.5 Message-only override that works without patching (AV input, not the real camera mode)
+## A.5 The AV input over diagnosis (not the real camera mode)
 
 Request layout (DISASSEMBLY.md section 10): `3F LEN ED 1C sub d5 d6 d7 xor`. Sequence, no authentication:
 
@@ -126,74 +125,7 @@ Restore: `... 1C 04 02` (clears `V`, `0xFD02.7`, `0xFD00.11`) then `... 1C 03 01
 
 Side effect to know: `V` lives in `0x8474` bit 1 through `0x02ABAE` (save settings, 12 call sites, including ignition off in CMD 0x11). A power cycle after this sequence can leave the module in AV mode (fact from the code paths; not tested). Also the picture is not tied to any pin: it stays until the opposite sequence is sent. This is a fallback for the bench, not a reverse-gear function.
 
-## A.6 What an I-Bus message would have to contain to override the camera decision
-
-The decision is the pin test at 0x035410. Nothing on the bus reaches it today, so any override is a patch that adds a second condition. The design keeps the pin working and ORs a **virtual reverse flag** (one RAM byte) into the same test, so that the existing entry/exit path (`0x035444`) runs unchanged.
-
-Trigger message (proposal, the firmware has no reverse message): **CMD 0x4E** from any SRC, with a DST that passes the receive filter (the filter tests DST only: 0xED, 0xBF, 0xFF and others, see `ibus_commands.md`), `data0 & 7 = 7` = reverse on, `& 7 = 6` = reverse off, e.g. `68 04 ED 4E 07 xx` (xor) on, `68 04 ED 4E 06 xx` off. 0x4E is the right place because its handler already ends with the source refresh `0x01EB6E`, its values 2, 3, 5, 6, 7 are unused today, and it is already accepted from the radio. The alternative is to decode the gear nibble in CMD 0x13 (A.7.4).
-
-Conditions that must still hold after the patch (they are in `0x035406`): `0x845E != 0` (EEPROM id 0x052; set it with diagnostic job 0x07 mode 3 or sub 0x00 of job 0x1C if it is 0), `0x8447 != 0`, `0xFD06.5` clear. The new byte must not be affected by `SRST` surprises: the proposal stores the magic value 0xA5 for "on" so that random RAM at power-up is not read as active.
-
-## A.7 Patch points (design only; do not apply to `dump-1.bin`)
-
-All patches need the application to be rewritten: bytes that set bits (0->1) need a sector erase (loader `1C F2` erases every application sector, then write all, then `1C F4`). Writing into the blank area 0x009E00-0x009FFF needs no erase. Boot sector 0x0000-0x3FFF is untouched. After any patch recompute the loader checksum `1C F0` (the header at 0x36000 is not changed; `1C F1` stays 0xAB66).
-
-### A.7.1 Force the camera mode on (test patch, 2 bytes)
-
-| Address | Original | Replacement | Effect |
-|---|---|---|---|
-| 0x035414 | `3D 05` (`JMPR cc_NZ, 0x035420`) | `CC 00` (`NOP`) | pin level ignored; mode on whenever `0x845E != 0`, `0x8447 != 0`, `0xFD06.5` clear. Mode off only when those fail |
-
-### A.7.2 Hook 1: OR a virtual flag into the pin test
-
-| Address | Original | Replacement |
-|---|---|---|
-| 0x035410 | `63 F8 7E 84` (`ANDB RL4, 0x847E`; RL4 = 0x80 loaded before) | `FA 00 80 9E` (`JMPS 0x00:0x9E80`) |
-
-Cave at **0x009E80** (decoded and checked; the `JMPR` offset is written so that it lands on the `JMPS`):
-
-```
-009E80  63 F8 7E 84    ANDB RL4, 0x847E          ; original instruction, sets Z when the pin is low
-009E84  2D 04          JMPR cc_Z, 0x009E8E        ; pin low: go back with Z set
-009E86  F3 F8 67 84    MOVB RL4, 0x8467          ; virtual flag (RAM byte, see below)
-009E8A  47 F8 A5 00    CMPB RL4, #0xA5           ; Z set when the flag says "reverse"
-009E8E  FA 03 14 54    JMPS 0x03:0x5414          ; back to the JMPR cc_NZ test
-```
-
-RL4 is dead at 0x035414 (the next use is a fresh `MOVB RL4, 0x8447`), so clobbering it is safe. RAM byte `0x8467` (physical 0xC467) is never referenced in the listing; verify that no init record at 0x36006 / 0x37000 covers it before use (I did not parse every record). The value 0xA5 = "reverse on", anything else = off.
-
-### A.7.3 Hook 2: CMD 0x4E, values 7 and 6
-
-| Address | Original | Replacement |
-|---|---|---|
-| 0x023C20 | `09 84 3D 1A` (`ADDB RL4,#4` ; `JMPR cc_NZ, 0x023C58`) | `FA 00 00 9E` (`JMPS 0x00:0x9E00`) |
-
-Cave at **0x009E00** (RL4 = data0 & 7 minus 4 on entry, as in the original):
-
-```
-009E00  09 84          ADDB RL4, #4              ; original: restore the value, sets Z when it is 0
-009E02  2D 12          JMPR cc_Z, 0x009E28        ; value 0 -> original value-0 code
-009E04  47 F8 07 00    CMPB RL4, #7
-009E08  3D 07          JMPR cc_NZ, 0x009E18
-009E0A  E7 F8 A5 00    MOVB RL4, #0xA5           ; value 7: reverse on
-009E0E  F7 F8 67 84    MOVB 0x8467, RL4
-009E12  AF 02          BSET 0xFD04.10            ; make the main loop re-read the expander and run 0x035406
-009E14  FA 02 58 3C    JMPS 0x02:0x3C58          ; original tail: CALLS 0x01EB6E, RETS
-009E18  47 F8 06 00    CMPB RL4, #6
-009E1C  3D 03          JMPR cc_NZ, 0x009E24
-009E1E  F7 8E 67 84    MOVB 0x8467, ZEROS        ; value 6: reverse off
-009E22  AF 02          BSET 0xFD04.10
-009E24  FA 02 58 3C    JMPS 0x02:0x3C58          ; other values: original behaviour
-009E28  FA 02 24 3C    JMPS 0x02:0x3C24          ; value 0: original code at 0x023C24
-```
-
-The cave replaces the `JMPR cc_NZ` (original "other value" exit), so the existing handling of the values 0 (0x023C24), 1 (0x023C2C) and 4 (0x023C50) is untouched.
-
-### A.7.4 Alternative trigger: the gear nibble of CMD 0x13
-
-Replace the first instruction of `0x024266` (`9A 01 1A C0`, `JNB 0xFD02.12`) by `FA 00 xx 9E` (a third cave, not written out) that reads `rx_peek(5) & 0xF0`, compares it with the reverse code, stores 0xA5 / 0 into `0x8467`, does `BSET 0xFD04.10`, then runs the displaced `JNB` and `JMPS 0x02:0x426A`. I do **not** know the reverse code of the nibble in this bus (the firmware only ever compares 0xB). From the usual public I-Bus tables I would expect reverse to be a distinct high nibble of data1, but that must be taken from a bench capture of the real IKE message before using it (guess). Because 0x13 is the IKE sensor frame (SRC 0x80), this variant needs no new message on the bus at all, which is its advantage.
-
-### A.7.5 What I did not find
+## A.6 What I did not find
 
 - No port pin, ADC input or PCF8574A bit other than 0x70 bit 7 changes the video input, and no flag named or used as "reverse".
 - Which board connector is wired to PCF8574A 0x70 bit 7 (and so what the car's reverse line or the camera trigger really is) cannot be seen in the code. Measure it before relying on the guess.
@@ -201,15 +133,15 @@ Replace the first instruction of `0x024266` (`9A 01 1A C0`, `JNB 0xFD02.12`) by 
 
 ---
 
-# Part B: audio-source lock (goal 2)
+# Part B: audio-source switch (goal 2)
 
 ## B.0 Result in five lines
 
 1. **Fact:** only `0x01EC6C` writes the TEA6420; it sends two bytes, output 2 (`0x8468 | 0x843B | 0x20`) then output 1 (`0x8468 | 0x843F`). `0x843B`, `0x843F`, `0x8468` are written by `0x01EB4A` (init), `0x01EB9E` (the only decision function), diagnostic job 0x1C sub 0x60 and the output test (job 0x30, 0x0264F0 / 0x0265C6).
 2. **Fact:** output 1 follows the module's own picture (tuner or AV, muted when there is no sync lock or while tuning). Output 2 follows output 1 **only in state `S = 1` with `A` clear**; in every other state it is a fixed non-TV code (input 2 or input 4). So "the module switches to TV" is, in the audio matrix, `S` becoming 1.
-3. **Fact:** `S = 1` is set at six code places: CMD 0x4E (value 1), the bus C relay of the same frame (`0x01FCE6`), `screen_switch(0x28)` (`0x02BB66`) and three diagnostic sub-jobs. All six are one byte `18` that can be changed to `08` (clear-only, no sector erase needed).
+3. **Fact:** `S = 1` is set at six code places: CMD 0x4E (value 1), the bus C relay of the same frame (`0x01FCE6`), `screen_switch(0x28)` (`0x02BB66`) and three diagnostic sub-jobs.
 4. **Fact:** in simple mode (`B1 = 0`) `0x01ED04` also tells the radio about the state with `3B 05 68 4E d0 d1`; that is the I-Bus "source request" side of goal 2 (what the radio does with it is a guess).
-5. **Open:** which physical source each TEA6420 input (1-5) is wired to is still unknown (needs the netlist or a bench measurement); the patches below are written so that they do not depend on it.
+5. **Open:** which physical source each TEA6420 input (1-5) is wired to is still unknown (needs the netlist or a bench measurement).
 
 ## B.1 Who writes what (fact)
 
@@ -286,68 +218,11 @@ c1 = 0 (tuner) whenever `V` and `M` are both clear, i.e. when a picture is locke
 
 (guess) 0x4E is the usual audio/video source arbitration pair: the radio's 0x4E tells the module to become the source (the same CMD that `0x023C10` consumes), and the module's `3B -> 68 4E 01 00` tells the radio that the TV sound is now active. Whether the radio switches its own input on receiving it cannot be seen in this firmware; capture a real exchange before assuming it.
 
-## B.4 Patch points that keep the current source (design only)
-
-Patch set 1 is the recommended one. Each item can be used alone.
-
-### B.4.1 Set 1: never enter `S = 1` (six single-byte changes, clear-only)
-
-`MOVB RL4,#1` is `E1 18`; the immediate is the high nibble of the second byte. Changing `18` to `08` makes each site store 0 instead of 1. These bytes only lose bits, so they can be programmed over the existing flash without an erase (the loader's write command `07 02` programs words and verifies; check on a spare chip first).
-
-| Address | Function | Original | Replacement |
-|---|---|---|---|
-| 0x023C47 | CMD 0x4E, value 1 (`S := 1`) | `18` | `08` |
-| 0x01FCE7 | bus C 0x4E, value 1 | `18` | `08` |
-| 0x02BB67 | `screen_switch(0x28)` | `18` | `08` |
-| 0x025809 | diag 1C sub 0x04, req[5] = 2 | `18` | `08` |
-| 0x02581D | diag 1C sub 0x04, req[5] = 3 | `18` | `08` |
-| 0x02582D | diag 1C sub 0x04, req[5] = 4 | `18` | `08` |
-
-Result: `S` stays 0, `A` clear: out2 = input 2 (or 4 in the nav variant, code 3), 0 dB, whatever the radio or the menus ask. The module's own picture, tuner and AV selection are unchanged; only the audio route to out2 is locked. The frame to the radio (B.3.3) then says `d0 = 0, d1 = 0` for the "no TV" state, so the radio is not told that TV sound is active (keep or drop with B.4.4). With the CMD 0x4E handler no longer reaching state 1, the settle timer branch is also harmless.
-
-### B.4.2 Set 2: lock `S` inside the decision function instead (one instruction, covers every caller including future ones)
-
-| Address | Original | Replacement |
-|---|---|---|
-| 0x01EBA8 | `F3 F8 4C 84` (`MOVB RL4, 0x844C`) | `E1 08 CC 00` (`MOVB RL4,#0` ; `NOP`) |
-
-`0x01EB9E` then always takes the `S = 0` branch for out2 and the gain. `0x844C` keeps its real value for `0x01ED04` and the menu code, so the frame to the radio still reports `d0 = 1`. Needs a sector erase (not clear-only).
-
-### B.4.3 Set 3: also silence the module's own sound (out1) (optional)
-
-Use only when the sound of the module's tuner or AV input must never reach any output (for example while the radio is the source). It does not depend on the wiring being known.
-
-| Address | Original | Replacement | Effect |
-|---|---|---|---|
-| 0x01EC0E | `E0 2E` (`MOV R14,#2`, AV) | `E0 5E` (`MOV R14,#5`) | out1 = mute for AV |
-| 0x01EC1E | `E0 0E` (`MOV R14,#0`, tuner) | `E0 5E` | out1 = mute for the tuner |
-
-(0x01EC1A already stores 5.) Together with set 1 or 2, the TEA6420 only ever outputs the fixed pass-through code on out2 and mute on out1. The camera mode (A) mutes out1 anyway.
-
-### B.4.4 Set 4: do not announce "TV sound active" to the radio (simple mode)
-
-| Address | Original | Replacement | Effect |
-|---|---|---|---|
-| 0x01ED58 | `E1 12` (`MOVB RL1,#1`, d0 in the `S = 1` case) | `E1 02` (`MOVB RL1,#0`) | d0 = 0 (clear-only, in place) |
-| or 0x01ED04 | `06 F0 F8 FF` (`ADD R0,#0xFFF8`) | `DB 00 CC 00` (`RETS` ; `NOP`) | `0x01ED04` returns at once: no 3B -> 68 4E frame is ever sent (all 5 callers; sector erase) |
-
-### B.4.5 Not recommended
-
-- Patching `0x01EC6C` (for example `RETS` at its entry): leaves the TEA6420 at its power-on state (out2 = the code written at 0x01EB4A is also never sent), so the chip is not initialised. If the write must be removed, do it only after `0x01EB4A` has run (hook inside `0x01EB8A` and `0x01EC3E`/`0x01EC4C`), and keep the init write.
-- Blocking `CMD 0x4E` in the command table (flash 0x10084 + 6 * 7 = 0x100AE): also stops `0x844C`/`0xFD00.3` for the radio's state 2 (value 4), which the `S = 2` pass-through code relies on.
-
-### B.4.6 Flashing notes and checks
-
-- Set 1 and the `E1 12` -> `E1 02` item are clear-only and need no erase; sets 2-3 and the `RETS` variant need the application erased and rewritten (loader `1C F2`, write, `1C F4`), keep the original dump (`dump-1.bin` = `dump-2.bin`) as the restore image. `1C F0` changes after any patch (original 0x3F57), `1C F1` (boot sector) must stay 0xAB66. Do not touch 0x0000-0x3FFF.
-- Test order: (1) run the patched image on the bench module through the RAM loader with the TEA6420 outputs scoped; (2) use diagnostic job 0x1C sub 0x04 values 2 and 3 and a CMD 0x4E value 1 frame; (3) check that the bytes on the bus A trace after a refresh are 0x39/0x3B (out2) and 0x18/0x1A/0x1D (out1), never 0x38/0x3A in out2.
-- Unverified, so test before trusting: the exact meaning of out2 versus out1 in the car (B.2 "Reading"), and whether the radio reacts to `3B 05 68 4E 01 00`.
-
 ---
 
 # Open items
 
 1. Netlist or measurement: what is on TEA6420 inputs 1-5, what out1 and out2 feed, and which connector pin goes to PCF8574A 0x70 bit 7 (and bit 6).
 2. Bench capture of the real IKE 0x13 message with the gear in R, and of the radio's 0x4E / the module's `3B 05 68 4E` exchange.
-3. Parse every init record at 0x36006 and 0x37000 to confirm that `0x8467` (and any other candidate byte) is really free.
-4. The meaning of the second-level table 0x13770 (`BB 4D -> 0x02D8A2`) and of `0xFD08.10` (when it runs) is only partly traced.
-5. `0xFD02.14` is used here as "external video is 50 Hz PAL (set) / 60 Hz NTSC (clear)"; its true meaning (EEPROM id 1 bit 3) is inferred from the TDA register values and the routing state, not proven.
+3. The meaning of the second-level table 0x13770 (`BB 4D -> 0x02D8A2`) and of `0xFD08.10` (when it runs) is only partly traced.
+4. `0xFD02.14` is used here as "external video is 50 Hz PAL (set) / 60 Hz NTSC (clear)"; its true meaning (EEPROM id 1 bit 3) is inferred from the TDA register values and the routing state, not proven.

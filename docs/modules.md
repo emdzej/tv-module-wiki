@@ -25,7 +25,7 @@ Read the identification with diagnostic job 0x00: send `3F 03 ED 00 D1` on the I
 | Bus transceiver | ELMOS 10020B | ELMOS 10020B |
 | Flash read over the I-Bus | job 06, 20 bytes per request | job 06 mode 02, 27 bytes per request, keep requests inside one 64 KB segment |
 | Flash write over the I-Bus | job 0x11 starts a RAM flash loader | job 0x11 opens a session in the application; job 07 writes only to a staging slot |
-| Patch route | the bootstrap loader, or the I-Bus flash loader | the bootstrap loader only (or an external programmer) |
+| Writing the whole flash | the bootstrap loader, or the I-Bus flash loader (job 0x11) | the bootstrap loader only (or an external programmer) |
 
 The C165 module also came with other software levels: 6 924 749 HW 06 **SW 15** is the SW 11 program rebuilt
 (same boot block, flash loader and EEPROM layout, the application moved, two new diagnostic jobs), and 6 906 923

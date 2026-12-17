@@ -346,9 +346,9 @@ Confidence: high = read directly from code; medium = inferred from the access pa
 
 How the integrity check works (read from `0x02A82C`): for each of the records `{first, last, checksum_id}` at flash 0x1311C, i.e. (0x000-0x003 -> 0x118) and (0x016-0x053 -> 0x119), it adds the bytes (16-bit sum, then the low byte is compared) and compares with the stored checksum. On mismatch: counter 0x1D + 1, then if the mirror sum matches, copy mirror to main; otherwise `0x02A684(1)` (defaults) and counter 0x1E + 1.
 
-## 16a. Coding and settings storage: how it is read and saved, and where our own options can go
+## 16a. Coding and settings storage: how it is read and saved, and the ids the code never references
 
-Written for the patch work (2026-12-08). Facts are from the listing and the dump unless marked.
+Written 2026-12-08. Facts are from the listing and the dump unless marked.
 
 ### Storage
 
@@ -385,7 +385,7 @@ NavCoder's "TV Coding" form (`TV.frm` in the decompile) offers six options: enab
 - Diagnostic job 0x07 mode 3 writes any id 0x000-0x1FF with `cfg_write`. For ids 0, 1, 3, 6 and 0x111 the RAM shadow and the flags change at once. The checksums are **not** updated by the job. Inside the protected ranges (0x000-0x003, 0x016-0x053) the write therefore only survives if a save follows before the next start-up (ignition off, or job 0x1C sub 0x30 / 0x32, which call `0x02A764`); otherwise the start-up check finds a bad sum and copies the mirror back. Read from the code, not tested.
 - `0x02A684(mode)` restores defaults from the table (and, with mode 0, the four 30-value picture sets 0x7B-0xF2).
 
-### Where our own options can go
+### Ids the code never references
 
 Ids with no reference in the code: no table record, no constant id in any call of the accessors, not in a documented range:
 
@@ -396,16 +396,9 @@ Ids with no reference in the code: no table record, no constant id in any call o
 | **0x11C-0x1FF** | 228 | above every id the firmware names; writable with job 0x07 mode 3 |
 | 0x204-0x215, 0x254-0x317, 0x31A-0x3FF | 444 | mirror half outside the mirrored ids; not writable with job 0x07 (limit 0x1FF) |
 
-Limits of that statement: 42 calls of the accessors use a computed id (table walks, the counter lists, the 30-value sets, the tuner routine at 0x032366 for 0x3E-0x4A, the ident loop). All of those I followed stay inside the documented ranges, but not every one was followed. Before using a range, read the whole EEPROM from the bench module (job 0x06 mode 3, 0x14 bytes per request, ids 0x000-0x3FF) and check that the range is still blank.
+Limits of that statement: 42 calls of the accessors use a computed id (table walks, the counter lists, the 30-value sets, the tuner routine at 0x032366 for 0x3E-0x4A, the ident loop). All of those I followed stay inside the documented ranges, but not every one was followed. Before relying on a range being blank, read the whole EEPROM from the bench module (job 0x06 mode 3, 0x14 bytes per request, ids 0x000-0x3FF) and check that the range is still blank.
 
-Recommendation for patch options (camera toggle, "keep audio source", PDC overlay on/off):
-
-1. Use ids from 0x120 up. They are outside both checksum ranges, so a plain `cfg_write` is enough and the start-up check never reverts them; they are also outside the default table, so "restore defaults" leaves them alone.
-2. Read them once at start-up into free RAM (a hook after the `0x02A9E8` call), not on every use.
-3. Treat 0xFF (blank EEPROM) as "option not set" and apply the stock behaviour, so an unpatched or wiped EEPROM is safe.
-4. They can be set from a tester without new code: `3F LEN ED 07 03 00 01 20 01 vv` writes id 0x120 and replies with the read-back.
-5. Putting an option inside the protected ranges (to get the stock checksum and mirror) is not recommended: no bit there is known to be spare.
-6. Job 0x1C sub 0x96 with 0xAF (EEPROM test) overwrites every id including ours.
+Job 0x1C sub 0x96 with 0xAF (EEPROM test) overwrites every id, these included.
 
 ## 17. Id lists and tables used by jobs
 

@@ -54,9 +54,8 @@ A frame is kept when its **destination** is:
 Everything else is dropped (`0xFD04.14`). The listening to CMD 0x4A / 0x4B / 0x4E (frames between the radio and the
 BMBT) works through the DST 0xF0 / 0x68 special cases; the GT's `3B 05 68 4E` is seen only when `0xBD47.0` is set.
 
-A consequence for the PDC patch idea: the PDC on/off broadcast `60 .. BF 07 x` passes, but the distance frame
-`60 .. 3F A0 ..` answers a `3F 03 60 1B` request, goes to DST 0x3F and is dropped. See
-[Camera and audio source](/sw11/camera-audio#p3-pdc-overlay).
+So of the PDC module's frames, the on/off broadcast `60 .. BF 07 x` passes, but the distance frame `60 .. 3F A0 ..`
+answers a `3F 03 60 1B` request, goes to DST 0x3F and is dropped.
 
 ### Ring buffer API
 
@@ -263,8 +262,7 @@ or release, to 0x68, 0x3B or 0xFF) switches the video source (`3B BB 4F 02` or `
 `20`-`24`, `30`-`38`) got no reply. Which function sends those frames is not traced (the 0x48 handler's guard is
 before its menu work, so another path: the second-level dispatcher 0x02CECA or a handler beyond the guard). An idle
 run with nothing pressed has `3B 68 45 00` and `3B 80 01` every few seconds and one `3B BB 4F 12` about 20 s in: the
-module's own traffic, not the BMBT's. The NavX patch v15 (option 0x127 = 1) drops BMBT 0x48 / 0x49 frames at the
-dispatcher's entry while the camera shows (tv-module-emu `docs/navx-options.md`).
+module's own traffic, not the BMBT's.
 
 ### CMD 0x49: BMBT knob (0x021946)
 

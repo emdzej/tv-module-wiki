@@ -18,12 +18,12 @@ pnpm docs:dev     # the wiki, from docs/
 
 | Path | What |
 |---|---|
-| `GOALS.md` | Project goals with status, free-space and rewrite assessment, and the patch phase P1-P4 (flash over I-Bus, camera I-Bus toggle, PDC overlay, audio-source lock). No flash write without the owner's go. |
+| `GOALS.md` | Project goals with status, free-space and rewrite assessment, flash access over the I-Bus, bench experiments. |
 | `analysis/OPEN_ITEMS.md` | Everything that cannot be settled from the dump, and the measurement or document that would close each item. Read this before trusting any "guess". |
 | `notes.md` | Hardware notes: chip inventory, pins, bootstrap-loader entry, bench log, how the flash was read. |
 | `analysis/DISASSEMBLY.md` | The main document: architecture, boot flow, the RAM flash loader, interrupts, I-Bus receive/dispatch/transmit, diagnostic jobs, hardware buses, data regions, confidence and what remains. |
 | `analysis/full.asm` | The disassembly (48,275 instructions, 1,086 functions). Named functions carry a name on the header line. |
-| `analysis/handlers/` | Detailed write-ups: I-Bus commands, diagnostic jobs, hardware layer, peripherals, helpers, gapscan functions, OSD format, MEGATEXT registers, OSD colours, SDA5273 and TDA8376/TEA6420 datasheet decodes, camera and audio-source patch design. |
+| `analysis/handlers/` | Detailed write-ups: I-Bus commands, diagnostic jobs, hardware layer, peripherals, helpers, gapscan functions, OSD format, MEGATEXT registers, OSD colours, SDA5273 and TDA8376/TEA6420 datasheet decodes, camera input and audio-source decision. |
 | `analysis/texts/` | All on-screen texts per language (`translations.csv`: DE, EN, FR, IT, ES) and the other strings. |
 | `analysis/functions.txt`, `handlers.md`, `tables.txt`, `regions.txt`, `gaps.txt`, `strings.txt`, `sfr_usage.txt` | Generated indexes. |
 | `dump-1.bin`, `dump-2.bin` | Two identical reads of the 256 KB flash (sha256 `55c0b0c8da18527979f88ae0cf8f2ba5e416c5c4c12a878dbeb47ff3182cfb67`). |

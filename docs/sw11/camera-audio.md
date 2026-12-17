@@ -1,15 +1,7 @@
 # Camera and audio source
 
-Two goals of the project meet in the same code: an I-Bus way to switch the reverse-camera picture, and keeping the
-car's current audio source instead of the forced switch to TV sound. This page describes where both decisions are
-made and the patch designs.
-
-::: danger Designs only
-Nothing on this page has been written to a module. Every patch is to be verified in an emulator first and then
-written to the bench module through the RAM loader, and **no flash write happens without the owner's explicit go**.
-The hook and cave encodings below were decoded back with the disassembler and every "original bytes" value was
-compared with the dump, but none has run.
-:::
+Two decisions meet in the same code: when the reverse-camera picture shows, and the forced switch of the car's audio
+source to TV sound. This page describes where both are made.
 
 Terms: `S` = RAM `0x844C` (audio-source state 0 radio, 1 TV, 2 navigation announcement), `A` = `0xFD00.3`, `V` =
 `0xFD04.8` (user AV input), `M` = `0xFD00.11` (no sync lock) or `0xFD02.7` (tuning or camera mute), `B1` / `B0` =
@@ -79,7 +71,7 @@ of the last TV or menu state, and fast blanking stays as it was.
 `0xFD02.14` (EEPROM id 1 bit 3) is read here as "camera is 50 Hz PAL (set) / 60 Hz NTSC (clear)", inferred from the
 TDA values and the routing, not proven.
 
-### Without a patch: the AV input over diagnostics
+### The AV input over diagnostics
 
 Job 0x1C sub 0x04 value 3 plus sub 0x03 shows the S-VHS AV input, which is the same picture path as the camera mode
 with the default coding 3 (TDA register 0 = 0xF3 in both). It does not set `0xFD04.3`.
@@ -90,73 +82,6 @@ with the default coding 3 (TDA register 0 = 0xF3 in both). It does not set `0xFD
 Restore with `... 1C 04 02` and then `... 1C 03 01 00 04`. `V` is saved with the settings (EEPROM id 1 bit 1), so a
 power cycle after this sequence can leave the module in AV mode (from the code paths, not tested). The picture is not
 tied to any pin; this is a bench fallback, not a reverse-gear function.
-
-### Patch design (P2)
-
-The decision is the pin test at 0x035410. The design ORs a **virtual reverse flag** (one RAM byte) into that test, so
-the pin keeps working and the existing entry and exit path runs unchanged. The trigger proposed is **CMD 0x4E with
-`data0 & 7` = 7 (on) or 6 (off)**, for example `68 04 ED 4E 07 C8` and `68 04 ED 4E 06 C9`: 0x4E's values 2, 3, 5, 6,
-7 are unused, its handler already ends with the source refresh, and it is accepted from the radio. The flag uses the
-magic value 0xA5 for "on" so random RAM after power-up does not read as active.
-
-Conditions that still apply: `0x845E != 0` (set id 0x052 with job 0x07 mode 3 if it is 0), module on, `0xFD06.5`
-clear.
-
-**Test patch (2 bytes):** camera on whenever coding, power and overlay allow, pin ignored.
-
-| Address | Original | Replacement |
-|---|---|---|
-| 0x035414 | `3D 05` (`JMPR cc_NZ, 0x035420`) | `CC 00` (`NOP`) |
-
-**Hook 1, OR the flag into the pin test:**
-
-| Address | Original | Replacement |
-|---|---|---|
-| 0x035410 | `63 F8 7E 84` (`ANDB RL4, 0x847E`) | `FA 00 80 9E` (`JMPS 0x00:0x9E80`) |
-
-```
-009E80  63 F8 7E 84    ANDB RL4, 0x847E          ; original instruction, Z set when the pin is low
-009E84  2D 04          JMPR cc_Z, 0x009E8E        ; pin low: return with Z set
-009E86  F3 F8 67 84    MOVB RL4, 0x8467          ; virtual flag
-009E8A  47 F8 A5 00    CMPB RL4, #0xA5           ; Z set when the flag says "reverse"
-009E8E  FA 03 14 54    JMPS 0x03:0x5414          ; back to the JMPR cc_NZ test
-```
-
-RL4 is dead at 0x035414. RAM byte `0x8467` (physical 0xC467) is never referenced in the listing; check that no init
-record at 0x36006 / 0x37000 covers it before use.
-
-**Hook 2, CMD 0x4E values 7 and 6:**
-
-| Address | Original | Replacement |
-|---|---|---|
-| 0x023C20 | `09 84 3D 1A` (`ADDB RL4,#4` ; `JMPR cc_NZ, 0x023C58`) | `FA 00 00 9E` (`JMPS 0x00:0x9E00`) |
-
-```
-009E00  09 84          ADDB RL4, #4              ; original: restore the value, Z when it is 0
-009E02  2D 12          JMPR cc_Z, 0x009E28        ; value 0 -> original value-0 code
-009E04  47 F8 07 00    CMPB RL4, #7
-009E08  3D 07          JMPR cc_NZ, 0x009E18
-009E0A  E7 F8 A5 00    MOVB RL4, #0xA5           ; value 7: reverse on
-009E0E  F7 F8 67 84    MOVB 0x8467, RL4
-009E12  AF 02          BSET 0xFD04.10            ; main loop re-reads the expander and runs 0x035406
-009E14  FA 02 58 3C    JMPS 0x02:0x3C58          ; original tail: CALLS 0x01EB6E, RETS
-009E18  47 F8 06 00    CMPB RL4, #6
-009E1C  3D 03          JMPR cc_NZ, 0x009E24
-009E1E  F7 8E 67 84    MOVB 0x8467, ZEROS        ; value 6: reverse off
-009E22  AF 02          BSET 0xFD04.10
-009E24  FA 02 58 3C    JMPS 0x02:0x3C58          ; other values: original behaviour
-009E28  FA 02 24 3C    JMPS 0x02:0x3C24          ; value 0: original code at 0x023C24
-```
-
-The existing handling of the values 0, 1 and 4 is untouched. Both caves are in the blank area 0x009E00-0x009FFF,
-which needs no erase; the two hooks change used bytes and so need the application rewritten. An option could also
-ignore the pin entirely.
-
-**Alternative trigger: the gear nibble of CMD 0x13.** Replace the first instruction of 0x024266 (`9A 01 1A C0`,
-`JNB 0xFD02.12`) by a jump to a third cave that reads `rx_peek(5) & 0xF0`, compares it with the reverse code, sets or
-clears `0x8467`, sets `0xFD04.10`, runs the displaced `JNB` and returns to 0x02426A. The references give reverse as
-gear nibble 0x1 (the firmware itself only ever compares 0xB, Park); one bus capture in reverse should confirm it
-first. This variant needs no new message on the bus.
 
 ## Part B: audio source
 
@@ -171,7 +96,7 @@ first. This variant needs no new message on the bus.
   radio, value 4 = navigation announcement). In navigation mode the GT sends it and the module only overhears it; in
   simple mode the module sends it itself as SRC 0x3B (0x01ED04). So the radio switches to TV sound because of that
   frame, and the TEA6420 route follows the same state.
-- Which physical source each TEA6420 input carries is still unknown; the patches below do not depend on it.
+- Which physical source each TEA6420 input carries is still unknown.
 
 ### The decision function and the bytes sent
 
@@ -230,120 +155,3 @@ from value 4 (CMD 0x4E or bus C), diagnostic sub 0x04 value 1 and 0x02D8A2.
 
 Whether the radio switches its input on receiving `3B 05 68 4E 01 00` cannot be seen in this firmware (guess: it does;
 capture a real exchange first).
-
-### Patch design (P4)
-
-Set 1 is the recommended one; each set can be used alone.
-
-**Set 1: never enter `S = 1`** (six single-byte changes, clear-only). `MOVB RL4,#1` is `E1 18`; changing `18` to `08`
-stores 0 instead of 1. The bytes only lose bits, so they can be programmed over the existing flash without an erase
-(the loader's `07 02` programs and verifies words; check on a spare chip first).
-
-| Address | Site | Original | Replacement |
-|---|---|---|---|
-| 0x023C47 | CMD 0x4E value 1 | `18` | `08` |
-| 0x01FCE7 | bus C 0x4E value 1 | `18` | `08` |
-| 0x02BB67 | `screen_switch(0x28)` | `18` | `08` |
-| 0x025809 | job 0x1C sub 0x04, req[5] = 2 | `18` | `08` |
-| 0x02581D | job 0x1C sub 0x04, req[5] = 3 | `18` | `08` |
-| 0x02582D | job 0x1C sub 0x04, req[5] = 4 | `18` | `08` |
-
-Result: `S` stays 0; output 2 = input 2 (or 4 in the bus C variant) at 0 dB whatever the radio or the menus ask. The
-picture, tuner and AV selection are unchanged; the frame to the radio says `0 0`, so the radio is not told that TV
-sound is active.
-
-**Set 2: lock `S` inside the decision function** (one instruction, covers every caller including future ones):
-
-| Address | Original | Replacement |
-|---|---|---|
-| 0x01EBA8 | `F3 F8 4C 84` (`MOVB RL4, 0x844C`) | `E1 08 CC 00` (`MOVB RL4,#0` ; `NOP`) |
-
-`0x844C` keeps its real value for the radio frame and the menus, so the radio is still told `d0 = 1`. Needs a sector
-erase.
-
-**Set 3: also silence the module's own sound** (optional):
-
-| Address | Original | Replacement | Effect |
-|---|---|---|---|
-| 0x01EC0E | `E0 2E` (`MOV R14,#2`, AV) | `E0 5E` (`MOV R14,#5`) | out1 = mute for AV |
-| 0x01EC1E | `E0 0E` (`MOV R14,#0`, tuner) | `E0 5E` | out1 = mute for the tuner |
-
-**Set 4: do not announce TV sound to the radio** (simple mode):
-
-| Address | Original | Replacement | Effect |
-|---|---|---|---|
-| 0x01ED58 | `E1 12` (`MOVB RL1,#1`) | `E1 02` (`MOVB RL1,#0`) | d0 = 0 in the `S = 1` case (clear-only) |
-| or 0x01ED04 | `06 F0 F8 FF` (`ADD R0,#0xFFF8`) | `DB 00 CC 00` (`RETS` ; `NOP`) | no `3B -> 68 4E` frame is ever sent (sector erase) |
-
-**Not recommended:** a `RETS` at the entry of 0x01EC6C (the TEA6420 would never be initialised), or removing CMD 0x4E
-from the command table at 0x100AE (that also stops the navigation-announcement state the pass-through relies on).
-
-Test order: (1) run the patched image on the bench module with the TEA6420 traffic on bus A captured; (2) send job 0x1C
-sub 0x04 values 2 and 3 and a CMD 0x4E value-1 frame; (3) check that output 2 bytes after a refresh are 0x39 / 0x3B and
-never 0x38 / 0x3A. Unverified until then: what outputs 1 and 2 feed in the car, and whether the radio reacts to the
-0x4E frame.
-
-## The patch phases
-
-| # | Goal | Builds on | Starting point |
-|---|---|---|---|
-| P1 | Flash read and write over the I-Bus: a host tool that drives the loader commands (`06 02` read, `07 02` write, `1C F2` erase, `1C F0` / `F1` checksum), or own diagnostic jobs in the application | the flash loader; reading is done with job 06 | [Firmware: RAM loader](/sw11/firmware#the-ram-flash-loader), job table 0x12C6C |
-| P2 | Reverse camera: an I-Bus toggle for the camera input, ORed with the pin so the wire keeps working; optionally a setting to ignore the pin | Part A | trigger at 0x035406, flag `0xFD04.3`, hooks 0x035410 / 0x023C20, caves 0x009E80 / 0x009E00, test NOP at 0x035414 |
-| P3 | PDC distances drawn as an OSD over the reverse-camera picture | P2, the OSD drawing path | see below |
-| P4 | Keep the current audio source, no forced switch to TV | Part B | the six `18 -> 08` sites, or 0x01EBA8 |
-| P5 | Ignore the BMBT's buttons and knob while the camera shows (NavX patch v15, option 0x127) | P2 | the frame-drop path of `ibus_dispatch` at 0x01DB48, reached from the receive hook (see [I-Bus: CMD 0x48](/sw11/ibus#cmd-0x48-bmbt-buttons-0x0219c0)) |
-
-Rules for all of them: do not touch the boot sector (0x0000-0x3FFF); recompute `1C F0` after a patch (original 0x3F57;
-`1C F1` must stay 0xAB66); keep the application header valid; keep `dump-1.bin` as the restore image; items 3, 4 and 6
-of the [open items](/sw11/open-items) must be measured before P2 and P4 go to a module, and the loader checksum
-replies (item 7) before any flash write.
-
-### P1: flash over the I-Bus
-
-Reading is solved: job 06 mode 2 read the whole flash with the stock firmware running (see
-[Reading the flash](/sw11/reading#route-2-over-the-i-bus-with-diagnostic-job-06)). No authentication is needed. Missing:
-the write half, i.e. a tool that enters the loader (job 0x11) and drives `1C F2`, `07 02`, `1C F0`, `1C F4`, and a
-decision whether to add own commands to the application (job table at 0x12C6C, free space at 0x09D4A) for flash access
-without entering the loader. Because the application header is written last (`1C F4`) and the boot sector is never
-erased by `1C F2`, an interrupted write should leave the module starting in the loader, ready for another try (guess,
-from the command order).
-
-### P3: PDC overlay
-
-PDC data from the navx emulator model, with frames taken from BlueBus, **not checked on a car**:
-
-- The PDC module is I-Bus address 0x60.
-- On / off: `60 .. BF 07 <0|1>` (broadcast, command 0x07).
-- Distances: command `A0` followed by 8 distances in cm, front FL, FCL, FCR, FR, then the four rear sensors; 0xFF = no
-  reading. Sent on change, or as the answer to a `1B` request.
-
-What the TV firmware needs:
-
-1. The receive filter (0x02B62E) tests DST. The `07` broadcast to 0xBF already passes, but the `A0` distance frame
-   answers a `3F 03 60 1B` request and goes to DST 0x3F, which is dropped: DST 0x3F with SRC 0x60 has to be added.
-2. Someone has to send the `1B` request while the camera picture is on (the module itself, or another device).
-3. Handlers for `07` and `A0` (in the command table at 0x10084, or a hook in `ibus_dispatch` 0x01D9CC).
-4. An overlay drawn while `0xFD04.3` is set, with code in the free space at 0x09D4A-0x0FFFF; the navx-firmware's PDC
-   screen layout could be reused.
-
-### Where the patch options are stored
-
-Own options (camera toggle, keep audio source, PDC on / off) go into EEPROM ids outside both checksum ranges and the
-settings table, read once at start-up, with 0xFF = "not set, stock behaviour". Details and the free ids are on
-[Diagnostic jobs](/sw11/diagnosis#where-own-options-can-go). Read the module's whole EEPROM before choosing ids.
-
-### Running own code from RAM
-
-For experiments before any flash write (nothing tested):
-
-- Code can run from RAM on this board: the stock loader itself is copied to RAM 0xC500 and runs there.
-- Upload with job 0x07 mode 5, check with job 0x06 mode 5.
-- Start: the firmware has no "call address" job. Candidates that need only RAM writes are the far pointers the
-  firmware calls through: the software-timer lists at RAM 0xC6CC and 0xC726, and the UI handler table pointers at
-  0x8486 / 0x848A used by the knob and key dispatcher 0x0207DE. A timer entry pointing at the uploaded code would call
-  it from the main loop. The exact entry layout and a RAM range the firmware never uses must be taken from the listing
-  first. (The command-table pointer at 0x8400 is reloaded on every dispatch, so it cannot be redirected.)
-- Risks: a wrong pointer crashes the application until the next reset; nothing persistent is touched as long as the
-  code does not call `cfg_write` or the loader. Keep bus B traffic short; the main loop draws at the same time.
-- A cleaner entry would be a new diagnostic job "call far address" in the job table, which needs a flash write and
-  belongs to the patch phase.

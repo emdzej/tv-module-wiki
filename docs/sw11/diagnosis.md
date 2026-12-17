@@ -365,7 +365,7 @@ only in bit 7 of the first byte, so the two bytes are ids 0x000 and 0x001 (guess
 0x20 = "enable when moving" agree with the firmware bits above; which of 0x01, 0x02, 0x08, 0x10 is teletext,
 handbrake, USA and camera standard was not recovered.
 
-### Where own options can go
+### Ids the code never references
 
 Ids with no reference in the code (no table record, no constant id in any accessor call, not in a documented range):
 
@@ -380,16 +380,7 @@ Ids with no reference in the code (no table record, no constant id in any access
 followed. **Read the whole EEPROM from the module first** (job 0x06 mode 3, ids 0x000-0x3FF) and check that a range
 is still blank before using it.
 
-Recommendations for patch options (camera toggle, keep audio source, PDC overlay):
-
-1. Use ids outside both checksum ranges and outside the settings table, so a plain `cfg_write` is enough, the
-   start-up check never reverts them and "restore defaults" leaves them alone.
-2. Read them once at start-up into free RAM (a hook after the 0x02A9E8 call).
-3. Treat 0xFF (blank) as "not set" and keep the stock behaviour, so an unpatched or wiped EEPROM is safe.
-4. They can be set from a tester without new code: `3F LEN ED 07 03 00 hi lo 01 vv XOR` writes one id and replies
-   with the read-back.
-5. Do not put options inside the protected ranges: no bit there is known to be spare.
-6. Job 0x1C sub 0x96 with 0xAF overwrites every id, including these.
+Job 0x1C sub 0x96 with 0xAF overwrites every id, these included.
 
 ## Bench experiments without flashing
 
@@ -403,5 +394,4 @@ The stock jobs already reach every chip, so registers and commands can be tried 
 | Read flash and EEPROM, write EEPROM | job 0x06 modes 2, 3 / job 0x07 mode 3 |
 | Raw I2C bus A (TDA8376, TEA6420, expanders, PLL, EEPROM) | job 0x1C sub 0x00, job 0x1B sub 0x00 |
 
-What is missing is a host tool that builds the sequences (parameters, command, poll, read back). Running own code from
-RAM is discussed on [Camera and audio source](/sw11/camera-audio#running-own-code-from-ram).
+What is missing is a host tool that builds the sequences (parameters, command, poll, read back).

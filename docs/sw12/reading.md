@@ -24,7 +24,7 @@ A mode 2 read **keeps the segment and wraps the 16-bit offset**. A request that 
 
 ## The window at 0xE000-0xFFFF
 
-In segment 0, CPU 0x00E000-0x00FFFF shows the on-chip XRAM, internal RAM and SFRs, not flash. No other address was found that shows the flash bytes there, so **this range is FF in the file but was not read**. The bootstrap loader would be able to read it ([Patching](/sw12/patching#patch-method)).
+In segment 0, CPU 0x00E000-0x00FFFF shows the on-chip XRAM, internal RAM and SFRs, not flash. No other address was found that shows the flash bytes there, so **this range is FF in the file but was not read**. The bootstrap loader would be able to read it ([Hardware](/sw12/hardware#the-bootstrap-loader)).
 
 ## Address mapping of the dump
 

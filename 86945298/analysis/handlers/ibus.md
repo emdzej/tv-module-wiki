@@ -53,8 +53,6 @@ Message 0x10 goes to 0x06F918, which switches on the command byte:
 | task `sound` at 0x09BEBC | the normal request: source = RAM 0xC14037, skipped while the camera is on (0xC13951) or a navigation announcement runs (0xC1402C = 1) |
 | CMD 0x02 handler (0x06E454) | after a device status reply (re-sends the request) |
 
-For a "keep the current audio source" patch (P4 on SW11) the hook is the `sound` task's call at 0x09BEBC, or the value in 0xC14037.
-
 ## 4. Sending
 
 `0x099DE2 (R8:R9 = frame: source, length, destination, command, data...; R10 = flags)` checks the length (at most 0x25), posts the frame to the task `IBUS_tx` (message 0x0B, mailbox at page 0x302 offset 0x15C1) and waits for completion (0xC08214). 204 call sites. Frames built from constants (the other sites take the header from RAM, for example diagnostic replies to the requester):

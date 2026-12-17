@@ -46,7 +46,18 @@ The SDA 6000 carries the C16x bootstrap loader (BSL) in on-chip ROM. Pins on the
 | 88 / 89 | TxD0 / RxD0 | ASC0 = I-Bus. If the transceiver sits on these pins, the BSL runs over the I-Bus wire (8N1, autobaud, own echo to be skipped) |
 | 46 | CSROM | flash chip select |
 
-The BSL handshake and the loader plan are on [Patching](/sw12/patching#the-bootstrap-loader).
+### The bootstrap loader {#the-bootstrap-loader}
+
+The handshake (manual section 6.8):
+
+1. **P4.0 low at the end of reset** (pin 22; also address line A16, so pull it through a resistor and release it after the answer, see the pins above).
+2. Over **ASC0** (P3.10 TxD0, P3.11 RxD0) the host sends a zero byte, which sets the baud rate.
+3. The chip answers **0xD5**.
+4. The host sends 32 bytes of code that run from internal RAM and load the rest.
+
+The BSL sets SYSCON 0x0C00, CP 0xFA00, SP and STKUN 0xFA40, STKOV 0xFA0C, S0CON 0x8001. A second-stage loader then needs the external bus and SDRAM set-up of the reset code ([Boot](/sw12/boot-memory#boot)) before it can reach the flash, and the flash commands of the firmware's driver (AMD or SST, through REDIR1, see [Flash programming](/sw12/flash-programming#flash-chip-identification)).
+
+It does not depend on the firmware, it reaches every sector, and **the module cannot be bricked through it** (the loader is in the chip). It needs the board opened once to reach P4.0, and ASC0 runs over the I-Bus transceiver, whose bit compare will probably block the loader's answer (below).
 
 ## The ELMOS 10020B and the bootstrap loader
 

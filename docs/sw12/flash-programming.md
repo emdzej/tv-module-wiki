@@ -69,7 +69,7 @@ With base 2 the logical address is the image's own CPU address (0x020000 up). Th
 - On this board the slot reads FF over diagnosis, and the same EBI addresses read FF through the XBUS view (0x500000, 0x510000), so it is either absent or erased. The 19-sector boot driver fits a 1 MB part.
 - The design: write the new image to the slot, then the installer `0x09D6C2` erases the primary and copies the slot over it.
 
-**Consequence:** through the stock path the only reachable real flash is CPU 0x0F0000-0x0FFFFF, without erase (program only clears bits). The blank 2.5 KB at 0x0FF5D6-0x0FFFFF could take code, but no hook elsewhere can be changed. A stock-path write cannot brick the module, and it cannot patch it either. See [Patching](/sw12/patching).
+**Consequence:** through the stock path the only reachable real flash is CPU 0x0F0000-0x0FFFFF, without erase (program only clears bits), and the boot sectors are out of reach, so a stock-path write cannot brick the module.
 
 ## Erasing
 
@@ -85,13 +85,54 @@ Job 0x1C sub-jobs F0 / F2 / F4 / F6 / F8 are programming-session steps (F0 reach
 
 **The installer** (`0x09D6C2`) rescans the banks (`0x098FF0`) and, when the image found lies outside CPU 0x020000-0x110000, erases 15 x 64 KB and copies that image over the primary.
 
+## No RAM write over the I-Bus
+
+Every diagnostic job was read to the end, looking for an arbitrary memory or RAM write. None exists:
+
+| Job | What it writes | Arbitrary? |
+|---|---|---|
+| 0x06 | nothing (read) | — |
+| 0x07 (no session) | EEPROM, by id | no (id + value only) |
+| 0x07 (in session) | flash staging slot / last sector only | no |
+| 0x0B, 0x0E, 0x0F, 0x14 | I/O-chip and decoder I2C registers (via 0x09751E) | no (device registers) |
+| 0x11 | sets flag 0xC08068, sends message 0x197 | no |
+| 0x1B | I/O-chip output drivers; reads SFR 0xF07C; sub-calls 0x0853CA / 0x085E3C | no |
+| 0x1C | I/O-chip outputs; in session, flash erase | no |
+| 0x30 | fixed test-mode bytes 0xC080CA, 0xC13F8D | no (fixed addresses, enum values 1 / 2 / 0xA / 0xE) |
+| 0x9B | display / picture index (x5 table), sets 0xC13952, calls 0xE87C | no (fixed byte + index) |
+| 0x9C | EEPROM id 0x62 + camera on / off | no |
+| 0x9D | sets 0xC13952, calls 0xE87C | no (fixed byte) |
+| 0x9F | diagnostic replies only | no |
+| baud (0x0888C0) | S0CON / S0BG from a 1-4 code | no (fixed SFRs) |
+
+So the stock firmware has no job that writes code into RAM, and the only flash it writes through diagnosis is the staging slot (absent or empty here) and the blank tail of the last sector.
+
+## Blank flash
+
+CPU address = file offset; physical = CPU - 0x10000 above 0x018000. Sector names assume the Am29F800BB.
+
+| CPU range | Physical | Size | Note |
+|---|---|---|---|
+| 0x018000-0x01FFFF | 0x008000-0x00FFFF | 32 KB | **the whole sector SA3, blank** |
+| 0x001200-0x003FFF, 0x004100-0x005FFF, 0x006200-0x007FFF | same | 11.5 + 7.75 + 7.5 KB | blank parts of the boot sectors SA0-SA2, which hold the boot code and its flash driver |
+| 0x02018D-0x020FFF, 0x023048-0x023FFF, 0x024808-0x024FFF | 0x01018D-... | 3.6, 3.9, 2.0 KB | blank gaps in the first 64 KB application sector (shared with the boot stubs, the RTOS tables and the copy tables) |
+| 0x0FF5D6-0x0FFFFF | 0x0EF5D6-0x0EFFFF | 2.5 KB | end of the last application sector |
+
+## Image marker
+
+The only integrity check found is the image marker `03 30 32 31` in the image header at CPU 0x020006 (`8E 55 01 00 00 00 03 30 32 31 03 30 32 31 0F 0F 0F 00`, aliased at 0x010006). **No whole-image checksum** was found in the boot code or the application; job 0x1C sub-jobs F0-F8 are programming-session steps, not checksums as on SW 11. Fixed parts of the image: the boot sectors (CPU 0x000000-0x007FFF), the header (0x020000-0x0200FF), the interrupt stub table (0x021000-0x0211FF) and the version string (0x02FFF0-0x02FFFF).
+
+::: warning Boot scan not fully understood
+The boot scan reads a word pair at 0xFF:FFFC through REDIR1 for bank values 1-0x1F. How that address maps onto the header was not worked out (the CPU segment ends at xxFFFC do not hold the marker; 0x02FFF0 holds the version string "...ersion 1.12.00"). See also the open contradiction on [Boot, memory and interrupts](/sw12/boot-memory#bench-reads-of-the-mapping).
+:::
+
 ## Flash chip identification
 
 `0x098BEA` runs one of two autoselect routines from internal RAM (`0x098CC8` with the `555 / 2AA` command addresses, `0x098D5E` with `5555 / 2AAA`) and compares the manufacturer code with **0xBF (SST)**: SST sets 0xC081DE = 1 (SST-style program driver), anything else uses the AMD-style driver. 0xC081DF = 1 marks the chip as identified. So the board may carry an AMD Am29F800B-class part or an SST part; the boot driver's 19-sector loop fits the Am29F800BB.
 
 ## Recovery
 
-The boot code checks for the image marker `03 30 32 31` before starting the application and has a fallback that runs an image from the second area ([Boot](/sw12/boot-memory#boot)). The boot segment 0x000000-0x007FFF holds its own flash driver. Whether a failed update leaves a module that still starts depends on which sectors the update erases and on the installer, which is **not known**.
+The SDA 6000's bootstrap loader is in on-chip ROM, so it can always reach the flash ([Hardware](/sw12/hardware#the-bootstrap-loader)). The boot code checks for the image marker `03 30 32 31` before starting the application and has a fallback that runs an image from the second area ([Boot](/sw12/boot-memory#boot)). The boot segment 0x000000-0x007FFF holds its own flash driver. Whether a failed update leaves a module that still starts depends on which sectors the update erases and on the installer, which is **not known**.
 
 ## Open
 

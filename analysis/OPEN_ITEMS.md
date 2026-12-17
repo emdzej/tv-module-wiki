@@ -20,6 +20,4 @@ The items below cannot be settled from the dump or from the documents in `ref/`.
 | 12 | Which NavCoder coding option is which bit of EEPROM id 0x000 (bits 0, 1, 3, 4) | bits 5 (TV while moving) and 7 (clock) are settled; layout and save path in `diag_jobs.md` 16a | the option names exist only in NavCoder, whose decompile hides the control names | code the bench module once with NavCoder per option and read ids 0-1, or trace flags `0xFD06.0`, `0xFD06.1`, `0xFD00.7`, `0xFD00.4` in the listing |
 | 13 | Whether EEPROM ids 0x11C-0x1FF are really blank on a module | no code reference found (`diag_jobs.md` 16a); 42 accessor calls use computed ids | the EEPROM content is not in the flash dump | one read of ids 0x000-0x3FF with job 0x06 mode 3 on the bench module |
 
-None of these blocks the patch work in `GOALS.md` (P1-P4): items 3, 4 and 6 must be measured before P2 and P4 are written to a module, and item 7 before any flash write. Item 13 must be read before a patch stores options in the EEPROM.
-
-Corrections made on 2026-12-08 while closing items 6 and 11: the I-Bus receive filter tests the DST byte, not SRC (`ibus_commands.md`, "Receive filter"), which changes the PDC plan in `GOALS.md`; `dump-1.bin` and `dump-2.bin` are byte-identical, so the two reads confirm each other.
+Corrections made on 2026-12-08 while closing items 6 and 11: the I-Bus receive filter tests the DST byte, not SRC (`ibus_commands.md`, "Receive filter"); `dump-1.bin` and `dump-2.bin` are byte-identical, so the two reads confirm each other.
