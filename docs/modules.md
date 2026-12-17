@@ -27,6 +27,11 @@ Read the identification with diagnostic job 0x00: send `3F 03 ED 00 D1` on the I
 | Flash write over the I-Bus | job 0x11 starts a RAM flash loader | job 0x11 opens a session in the application; job 07 writes only to a staging slot |
 | Patch route | the bootstrap loader, or the I-Bus flash loader | the bootstrap loader only (or an external programmer) |
 
+The C165 module also came with other software levels: 6 924 749 HW 06 **SW 15** is the SW 11 program rebuilt
+(same boot block, flash loader and EEPROM layout, the application moved, two new diagnostic jobs), and 6 906 923
+HW 04 SW 10 has the same EEPROM layout. See [Other software: SW 10, SW 15](/sw11/sw15). The ident tells them apart:
+`86 92 47 49 06 … 15` and `86 90 69 23 04 … 10`.
+
 ## What carries over
 
 - The camera's PAL / NTSC choice is EEPROM id 0x01 bit 3 on both.

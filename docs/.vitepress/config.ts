@@ -31,6 +31,7 @@ export default defineConfig({
         { text: 'Video, audio and I/O', link: '/sw11/video-audio' },
         { text: 'OSD and MEGATEXT', link: '/sw11/osd' },
         { text: 'Camera and audio source', link: '/sw11/camera-audio' },
+        { text: 'Other software: SW 10, SW 15', link: '/sw11/sw15' },
         { text: 'Open items', link: '/sw11/open-items' },
       ] },
       { text: 'SDA 6000 module, 6 945 298 SW 12', collapsed: false, items: [
