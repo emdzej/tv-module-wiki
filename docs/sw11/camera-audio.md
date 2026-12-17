@@ -291,6 +291,7 @@ never 0x38 / 0x3A. Unverified until then: what outputs 1 and 2 feed in the car, 
 | P2 | Reverse camera: an I-Bus toggle for the camera input, ORed with the pin so the wire keeps working; optionally a setting to ignore the pin | Part A | trigger at 0x035406, flag `0xFD04.3`, hooks 0x035410 / 0x023C20, caves 0x009E80 / 0x009E00, test NOP at 0x035414 |
 | P3 | PDC distances drawn as an OSD over the reverse-camera picture | P2, the OSD drawing path | see below |
 | P4 | Keep the current audio source, no forced switch to TV | Part B | the six `18 -> 08` sites, or 0x01EBA8 |
+| P5 | Ignore the BMBT's buttons and knob while the camera shows (NavX patch v15, option 0x127) | P2 | the frame-drop path of `ibus_dispatch` at 0x01DB48, reached from the receive hook (see [I-Bus: CMD 0x48](/sw11/ibus#cmd-0x48-bmbt-buttons-0x0219c0)) |
 
 Rules for all of them: do not touch the boot sector (0x0000-0x3FFF); recompute `1C F0` after a patch (original 0x3F57;
 `1C F1` must stay 0xAB66); keep the application header valid; keep `dump-1.bin` as the restore image; items 3, 4 and 6

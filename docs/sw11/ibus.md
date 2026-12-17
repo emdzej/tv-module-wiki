@@ -256,6 +256,16 @@ or when the TV user interface is not active (`0xBD44 != 2`). First, if the modul
 
 `0xFD04.5` is persistent (EEPROM id 0 bit 7, NavCoder coding option "Show TV clock").
 
+**With the camera up, the guard isn't the whole story** (emulator, the bench image, camera coding 3, no MK4,
+2026-12-17). The module still answers BMBT frames while `0xFD04.3` is set: the knob press (`48 05`, any of press, hold
+or release, to 0x68, 0x3B or 0xFF) switches the video source (`3B BB 4F 02` or `3B BB 4F 12`, with a redraw), and MENU
+(`48 34`) sends `3B 68 45 01` to the radio. The knob turn (`49`) and the other key codes tried (`00`-`08`, `10`-`14`,
+`20`-`24`, `30`-`38`) got no reply. Which function sends those frames is not traced (the 0x48 handler's guard is
+before its menu work, so another path: the second-level dispatcher 0x02CECA or a handler beyond the guard). An idle
+run with nothing pressed has `3B 68 45 00` and `3B 80 01` every few seconds and one `3B BB 4F 12` about 20 s in: the
+module's own traffic, not the BMBT's. The NavX patch v15 (option 0x127 = 1) drops BMBT 0x48 / 0x49 frames at the
+dispatcher's entry while the camera shows (tv-module-emu `docs/navx-options.md`).
+
 ### CMD 0x49: BMBT knob (0x021946)
 
 Same guards as 0x48. Step count = data0 & 0x1F (doubled when above 2), direction = data0 bit 7; calls the UI
